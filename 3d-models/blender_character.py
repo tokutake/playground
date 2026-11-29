@@ -141,12 +141,18 @@ def cut_faces(ob, pred):
     return ob
 
 
+def front_y(ob, x, z, offset=0.0):
+    """オブジェクト表面の正面側（-y 側）の y 座標をレイキャストで求める。"""
+    hit, loc, *_ = ob.ray_cast((x, -1.0, z), (0, 1, 0))
+    return (loc.y if hit else -0.15) - offset
+
+
 # ---------------------------------------------------------------- model
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
-    BLACK = material("black_cloth", (0.025, 0.025, 0.028), 0.85, sheen=0.3)
-    POCKET = material("black_pocket", (0.035, 0.035, 0.04), 0.8, sheen=0.3)
+    BLACK = material("black_cloth", (0.012, 0.012, 0.014), 0.85, sheen=0.12)
+    POCKET = material("black_pocket", (0.02, 0.02, 0.024), 0.8, sheen=0.12)
     WHITE = material("white_cloth", (0.85, 0.85, 0.84), 0.8, sheen=0.2)
     SKIN = material("skin", (0.33, 0.19, 0.11), 0.55)
     DARK = material("hair", (0.015, 0.012, 0.01), 0.6)
@@ -159,52 +165,62 @@ def build():
 
     # ---- パンツ（脚ごとに別の Skin。分岐させると股に変な面ができるため）
     for s in (-1, 1):
-        leg = skin(f"pants_{s}", [(s * 0.11, 0, 0.98), (s * 0.135, -0.01, 0.62), (s * 0.15, -0.02, 0.38),
-                                  (s * 0.165, 0, 0.20), (s * 0.17, 0.0, 0.14)],
+        leg = skin(f"pants_{s}", [(s * 0.10, 0, 1.00), (s * 0.12, -0.01, 0.60), (s * 0.135, -0.02, 0.36),
+                                  (s * 0.15, 0, 0.20), (s * 0.155, 0.0, 0.13)],
                    [(0, 1), (1, 2), (2, 3), (3, 4)],
-                   [(0.15, 0.15), (0.145, 0.15), (0.14, 0.145), (0.15, 0.155), (0.155, 0.16)], BLACK)
-        wrinkle(leg, 0.02, 0.05, 1)
-    ellipsoid("hips", (0, 0, 0.90), (0.25, 0.16, 0.14), BLACK)
+                   [(0.12, 0.12), (0.115, 0.12), (0.115, 0.12), (0.128, 0.132), (0.135, 0.14)], BLACK)
+        wrinkle(leg, 0.03, 0.13, 1)    # 大きなたるみ
+        wrinkle(leg, 0.01, 0.035, 4)   # 細かいシワ
+        for k, (z, rr) in enumerate([(0.18, 0.118), (0.26, 0.112)]):  # 裾のたまり（控えめ）
+            ring_ = torus(f"stack_{s}_{k}", (s * (0.152 - 0.004 * k), 0, z), 1, 0.014, BLACK,
+                          rot=(math.radians(4 * (k - 1)), math.radians(-5 * s), 0), scale=(rr, rr * 1.03, 1))
+            wrinkle(ring_, 0.012, 0.04, 10 + k)
+    ellipsoid("hips", (0, 0, 0.92), (0.21, 0.135, 0.13), BLACK)
     for s in (-1, 1):   # サイドのカーゴポケット＋フラップ
-        rbox(f"pocket_{s}", (s * 0.272, -0.005, 0.58), (0.035, 0.15, 0.19), POCKET, 0.01, (0, s * 0.08, 0))
-        rbox(f"flap_{s}", (s * 0.285, -0.005, 0.685), (0.03, 0.16, 0.05), POCKET, 0.008, (0, s * 0.08, 0))
+        rbox(f"pocket_{s}", (s * 0.238, -0.005, 0.58), (0.03, 0.14, 0.19), POCKET, 0.01, (0, s * 0.06, 0))
+        rbox(f"flap_{s}", (s * 0.25, -0.005, 0.685), (0.028, 0.15, 0.05), POCKET, 0.008, (0, s * 0.06, 0))
 
     # ---- 白T（パーカーの下から裾が出る）
-    tee = skin("tee", [(0, 0, 0.78), (0, 0, 1.05), (0, 0, 1.38)], [(0, 1), (1, 2)],
-               [(0.27, 0.175), (0.255, 0.165), (0.2, 0.14)], WHITE)
-    cut_faces(tee, lambda c: c.z < 0.80)
+    tee = skin("tee", [(0, 0, 0.80), (0, 0, 1.05), (0, 0, 1.40)], [(0, 1), (1, 2)],
+               [(0.225, 0.148), (0.215, 0.14), (0.16, 0.12)], WHITE)
+    cut_faces(tee, lambda c: c.z < 0.82)
     tee.modifiers.new("thick", "SOLIDIFY").thickness = 0.008
+    wrinkle(tee, 0.006, 0.05, 5)
 
     # ---- パーカー（胴＋腕。腕はポケットに手を入れたポーズ）
-    v = [(0, 0, 0.88), (0, 0, 1.15), (0, 0.01, 1.38)]
+    v = [(0, 0, 0.90), (0, 0, 1.18), (0, 0.01, 1.40)]
     e = [(0, 1), (1, 2)]
-    r = [(0.285, 0.19), (0.29, 0.19), (0.2, 0.15)]
+    r = [(0.24, 0.16), (0.245, 0.158), (0.17, 0.13)]
     for s in (-1, 1):
         b = len(v)
-        v += [(s * 0.20, 0.01, 1.37), (s * 0.28, 0.02, 1.30), (s * 0.33, 0.06, 1.08), (s * 0.30, 0.0, 0.93),
-              (s * 0.25, -0.05, 0.88)]
-        r += [(0.09, 0.09), (0.088, 0.088), (0.085, 0.085), (0.075, 0.075), (0.06, 0.06)]
+        v += [(s * 0.17, 0.01, 1.39), (s * 0.245, 0.02, 1.33), (s * 0.29, 0.05, 1.10), (s * 0.26, 0.0, 0.95),
+              (s * 0.215, -0.04, 0.90)]
+        r += [(0.078, 0.078), (0.076, 0.076), (0.072, 0.072), (0.064, 0.064), (0.05, 0.05)]
         e += [(2, b), (b, b + 1), (b + 1, b + 2), (b + 2, b + 3), (b + 3, b + 4)]
     hoodie = skin("hoodie", v, e, r, BLACK, subdiv=2)
-    # 前を開ける：胸の中央の面を削除（白Tが見える）
-    cut_faces(hoodie, lambda c: (c.y < -0.05 and abs(c.x) < 0.075 + 0.02 * (c.z < 1.0) and 0.83 < c.z < 1.36)
-              or (c.z < 0.86 and abs(c.x) < 0.22))
-    sol = hoodie.modifiers.new("thick", "SOLIDIFY")
-    sol.thickness = 0.012
-    wrinkle(hoodie, 0.015, 0.06, 2)
+    # 前を開ける：胸の中央の面を削除（白Tが見える）、下端も開ける
+    cut_faces(hoodie, lambda c: (c.y < -0.05 and abs(c.x) < 0.062 + 0.015 * (c.z < 1.0) and 0.85 < c.z < 1.37)
+              or (c.z < 0.885 and abs(c.x) < 0.19))
+    hoodie.modifiers.new("thick", "SOLIDIFY").thickness = 0.012
+    wrinkle(hoodie, 0.022, 0.12, 2)
+    wrinkle(hoodie, 0.008, 0.035, 6)
     for poly in hoodie.data.polygons:
         poly.use_smooth = True
-    # 裾リブ・袖口・フード
+    # 前立て（ジッパー）・袖口・ひも・フード
     for s in (-1, 1):
-        torus(f"cuff_{s}", (s * 0.27, -0.03, 0.895), 0.058, 0.02, BLACK, rot=(math.radians(-60), s * 0.9, 0))
-        tube_curve(f"string_{s}", [(s * 0.06, -0.15, 1.38), (s * 0.065, -0.17, 1.30), (s * 0.06, -0.175, 1.22)],
-                   0.005, WHITE)
-    hood = ellipsoid("hood", (0, 0.11, 1.44), (0.18, 0.13, 0.12), BLACK)
-    wrinkle(hood, 0.01, 0.05, 3)
-    torus("hood_rim", (0, 0.02, 1.41), 1, 0.032, BLACK, rot=(math.radians(-15), 0, 0), scale=(0.14, 0.12, 1))
+        edge = [(s * xx, front_y(hoodie, s * (xx + 0.015), z, 0.002), z)
+                for xx, z in [(0.088, 0.92), (0.085, 1.05), (0.083, 1.22), (0.08, 1.34)]]
+        tube_curve(f"placket_{s}", edge, 0.011, BLACK)
+        tube_curve(f"zip_{s}", [(x - s * 0.006, y - 0.008, z) for x, y, z in edge], 0.0035, SILVER)
+        torus(f"cuff_{s}", (s * 0.215, -0.04, 0.90), 0.048, 0.018, BLACK, rot=(math.radians(-60), s * 0.9, 0))
+        tube_curve(f"string_{s}", [(s * 0.05, front_y(tee, s * 0.05, z, 0.006), z) for z in (1.38, 1.31, 1.22)],
+                   0.004, WHITE)
+    hood = ellipsoid("hood", (0, 0.10, 1.45), (0.15, 0.115, 0.115), BLACK)
+    wrinkle(hood, 0.012, 0.05, 3)
+    torus("hood_rim", (0, 0.02, 1.415), 1, 0.03, BLACK, rot=(math.radians(-15), 0, 0), scale=(0.125, 0.11, 1))
 
     # ---- 頭
-    ellipsoid("neck", (0, 0.0, 1.45), (0.055, 0.055, 0.08), SKIN)
+    ellipsoid("neck", (0, 0.0, 1.46), (0.05, 0.05, 0.08), SKIN)
     ellipsoid("head", (0, 0, 1.605), (0.092, 0.102, 0.118), SKIN)
     ellipsoid("jaw", (0, -0.028, 1.545), (0.072, 0.07, 0.065), SKIN)
     for s in (-1, 1):
@@ -248,18 +264,20 @@ def build():
     rbox("snapback", (0, 0.122, 1.655), (0.06, 0.012, 0.018), material("snap", (0.3, 0.3, 0.32), 0.4, 1.0), 0.003)
 
     # ---- アクセサリー（チェーン＋プレート、腕時計）
+    tee = bpy.data.objects["tee"]
+    ty = front_y(tee, 0, 1.25, 0.012)
     pts = []
     for i in range(12):
         t = 2 * math.pi * i / 12
-        pts.append((0.105 * math.sin(t), 0.02 + 0.09 * math.cos(t) - 0.08 * (math.cos(t) < 0),
+        pts.append((0.09 * math.sin(t), 0.02 + 0.08 * math.cos(t) + (ty + 0.06) * (math.cos(t) < 0) * 0.9,
                     1.37 + 0.1 * min(0, math.cos(t)) - 0.02 * math.cos(t)))
     tube_curve("chain", pts, 0.009, GOLD, cyclic=True, res=8)
-    rbox("pendant", (0, -0.185, 1.24), (0.055, 0.015, 0.07), GOLD, 0.006)
-    torus("watch", (-0.285, -0.025, 0.91), 0.05, 0.012, SILVER, rot=(math.radians(-60), -0.9, 0))
+    rbox("pendant", (0, ty, 1.25), (0.05, 0.014, 0.065), GOLD, 0.006)
+    torus("watch", (-0.235, -0.025, 0.925), 0.045, 0.012, SILVER, rot=(math.radians(-60), -0.9, 0))
 
     # ---- スニーカー（白ソール＋黒アッパー＋白のトゥ・サイドパネル）
     for s in (-1, 1):
-        x = s * 0.17
+        x = s * 0.155
         rbox(f"sole_{s}", (x, -0.05, 0.02), (0.12, 0.31, 0.04), SHOE_W, 0.015)
         sh = ellipsoid(f"upper_{s}", (x, -0.03, 0.08), (0.062, 0.145, 0.065), SHOE_B)
         ellipsoid(f"toe_{s}", (x, -0.12, 0.06), (0.054, 0.07, 0.04), SHOE_W)
@@ -285,7 +303,7 @@ def setup_render():
     world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.55
     # 輪郭線（アニメ調）
     sc.render.use_freestyle = True
-    sc.render.line_thickness = 1.1
+    sc.render.line_thickness = 0.9
     ls = sc.view_layers[0].freestyle_settings.linesets[0]
     ls.select_by_visibility = True
     if ls.linestyle is None:
