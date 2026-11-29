@@ -7,3 +7,7 @@ Python (numpy のみ) でパラメトリックに 3D モデルを作るプロジ
 
 モデル: sphere, torus_knot, vase, gear, spiral_stairs, mobius, rocket, snowman, heart
 新しいモデルは `models.py` に関数を足して `MODELS` に登録するだけ。
+
+## character.py
+参考イラスト（キャップ・黒パーカー・カーゴパンツ）を元にしたデフォルメキャラ。
+`python character.py` で `output/character.obj`（色付き .mtl）と4方向のプレビューを出力。
